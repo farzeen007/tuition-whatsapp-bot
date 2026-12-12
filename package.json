@@ -1,0 +1,14 @@
+{
+  "name": "tuition-whatsapp-bot",
+  "version": "1.0.0",
+  "description": "Zero-cost WhatsApp bot for tuition centres using Meta Cloud API, Google Sheets, and Gemini AI",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "dotenv": "^16.4.5",
+    "googleapis": "^144.0.0"
+  }
+}
