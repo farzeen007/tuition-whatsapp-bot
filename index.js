@@ -71,6 +71,11 @@ async function getTuitionInfo() {
   return rows.map((r) => r.join(': ')).join('\n');
 }
 
+// 0. Health & Privacy Policy (for Meta App Review / Publish)
+app.get(['/', '/privacy'], (req, res) => {
+  res.status(200).send('<h1>TuitionBot Privacy Policy</h1><p>This WhatsApp bot only uses your phone number to reply to your tuition centre queries.</p>');
+});
+
 // 1. Meta Webhook Verification (GET)
 app.get('/webhook', (req, res) => {
   const mode = req.query['hub.mode'];
