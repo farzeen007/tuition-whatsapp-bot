@@ -15,6 +15,7 @@ const {
   GOOGLE_SHEET_ID,
   GOOGLE_SERVICE_ACCOUNT_JSON,
   CRON_SECRET,
+  TELEGRAM_BOT_TOKEN,
 } = process.env;
 
 // Google Sheets client
@@ -150,6 +151,51 @@ app.post('/twilio', async (req, res) => {
   }
 
   res.type('text/xml').send(`<Response><Message>${escapeXml(reply)}</Message></Response>`);
+});
+
+// 2c. Telegram Bot Webhook (POST)
+async function sendTelegram(chatId, text, replyMarkup) {
+  if (!TELEGRAM_BOT_TOKEN) return;
+  await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+    }),
+  });
+}
+
+app.post('/telegram', async (req, res) => {
+  res.sendStatus(200);
+  try {
+    const cb = req.body?.callback_query;
+    if (cb) {
+      const chatId = cb.message?.chat?.id;
+      const reply = await resolveButtonReply(String(chatId), cb.data);
+      await sendTelegram(chatId, reply);
+      return;
+    }
+    const msg = req.body?.message;
+    if (!msg?.text) return;
+    const chatId = msg.chat.id;
+    const text = msg.text.trim();
+    if (['/start', 'hi', 'hello', 'menu', 'start'].includes(text.toLowerCase())) {
+      await sendTelegram(chatId, 'Welcome! How can I help you today?', {
+        inline_keyboard: [
+          [{ text: 'Timetable', callback_data: 'TIMETABLE' }],
+          [{ text: 'Fees', callback_data: 'FEES' }],
+          [{ text: 'Mark Absent', callback_data: 'ABSENT' }],
+        ],
+      });
+    } else {
+      const aiReply = await askGemini(text);
+      await sendTelegram(chatId, aiReply);
+    }
+  } catch (err) {
+    console.error('Telegram error:', err.message);
+  }
 });
 
 // 3. Button Handlers (backed by Google Sheets)
