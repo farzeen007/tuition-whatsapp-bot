@@ -4,6 +4,7 @@ const { google } = require('googleapis');
 
 const app = express();
 app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
 
 const {
   PORT = 3000,
@@ -115,23 +116,65 @@ app.post('/webhook', async (req, res) => {
   }
 });
 
+// 2b. Twilio WhatsApp Sandbox Webhook (POST)
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+app.post('/twilio', async (req, res) => {
+  const text = String(req.body?.Body || '').trim();
+  const from = String(req.body?.From || '').replace(/^whatsapp:/, '');
+  let reply = '';
+
+  try {
+    const lower = text.toLowerCase();
+    if (['hi', 'hello', 'menu', 'start'].includes(lower)) {
+      reply = 'Welcome! How can I help you today?\n\n1. Timetable\n2. Fees\n3. Mark Absent\n\nReply with 1, 2, 3, or any question.';
+    } else if (lower === '1' || lower === 'timetable') {
+      reply = await resolveButtonReply(from, 'TIMETABLE');
+    } else if (lower === '2' || lower === 'fees') {
+      reply = await resolveButtonReply(from, 'FEES');
+    } else if (lower === '3' || lower === 'mark absent' || lower === 'absent') {
+      reply = await resolveButtonReply(from, 'ABSENT');
+    } else {
+      reply = await askGemini(text);
+    }
+  } catch (err) {
+    console.error('Twilio error:', err.message);
+    reply = 'Sorry, something went wrong. Please try again.';
+  }
+
+  res.type('text/xml').send(`<Response><Message>${escapeXml(reply)}</Message></Response>`);
+});
+
 // 3. Button Handlers (backed by Google Sheets)
-async function handleButton(to, buttonId) {
+async function resolveButtonReply(to, buttonId) {
   const student = await findStudent(to);
   if (!student) {
-    return sendText(to, "We couldn't find your number in our student list. Please type your question and the teacher will help.");
+    return "We couldn't find your number in our student list. Please type your question and the teacher will help.";
   }
 
   if (buttonId === 'TIMETABLE') {
-    return sendText(to, `${student.name}'s batch timing: ${student.batchTiming}`);
+    return `${student.name}'s batch timing: ${student.batchTiming}`;
   }
   if (buttonId === 'FEES') {
-    return sendText(to, `Fee status for ${student.name}: ${student.feeStatus} (Amount: ${student.feeAmount})`);
+    return `Fee status for ${student.name}: ${student.feeStatus} (Amount: ${student.feeAmount})`;
   }
   if (buttonId === 'ABSENT') {
     await markStudentAbsent(student.rowNumber);
-    return sendText(to, `Marked ${student.name} absent for today. The teacher has been notified.`);
+    return `Marked ${student.name} absent for today. The teacher has been notified.`;
   }
+  return 'Please choose Timetable, Fees, or Mark Absent.';
+}
+
+async function handleButton(to, buttonId) {
+  const reply = await resolveButtonReply(to, buttonId);
+  return sendText(to, reply);
 }
 
 // 4. Send Interactive Menu Buttons
